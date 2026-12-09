@@ -300,11 +300,18 @@
     for (var j = 0; j < videos.length; j++) {
       if (videos[j].visible) out.push({ kind: "video", id: "v:" + videos[j].id, v: videos[j] });
     }
+    if (out.length) out.push({ kind: "login", id: "login" });
     return out;
   }
 
   function cardHtml(it, i) {
     var yt, title, sub, badge = "";
+    if (it.kind === "login") {
+      return '<div class="card login' + (i === focusIndex ? " focus" : "") + '" data-i="' + i + '">' +
+        '<div class="thumb login-thumb"><div class="login-icon">▶</div></div>' +
+        '<div class="card-title">Entrar no YouTube</div>' +
+        '<div class="card-sub">Use sua conta Premium (sem anúncios)</div></div>';
+    }
     if (it.kind === "seq") {
       yt = it.videos[0].youtube_id;
       title = it.pl.title || "Sequência";
@@ -382,7 +389,10 @@
     if (!items.length) return;
     focusIndex = Math.max(0, Math.min(items.length - 1, i));
     var cards = $("grid").getElementsByClassName("card");
-    for (var k = 0; k < cards.length; k++) cards[k].className = k === focusIndex ? "card focus" : "card";
+    for (var k = 0; k < cards.length; k++) {
+      var base = items[k] && items[k].kind === "login" ? "card login" : "card";
+      cards[k].className = k === focusIndex ? base + " focus" : base;
+    }
     scrollToFocus();
   }
 
@@ -400,7 +410,8 @@
   function pick(i) {
     var it = items[i];
     if (!it) return;
-    if (it.kind === "seq") playPlaylist(it.pl);
+    if (it.kind === "login") askLogin();
+    else if (it.kind === "seq") playPlaylist(it.pl);
     else playVideo(it.v);
   }
 
@@ -427,6 +438,9 @@
   }
 
   function showPlayer(on) {
+    if (on && !playerVisible()) {
+      try { history.pushState({ player: 1 }, "", location.href); } catch (e) {}
+    }
     $("playerScreen").className = on ? "screen" : "screen hidden";
     $("home").className = on ? "screen hidden" : "screen";
   }
@@ -476,6 +490,11 @@
   }
 
   function stopPlayback() {
+    // Parou por comando do celular ou pela tecla: tira o passo do player do histórico,
+    // para o próximo Voltar não ser "perdido".
+    var inHistory = false;
+    try { inHistory = !!(history.state && history.state.player); } catch (e) {}
+    if (inHistory) { try { history.back(); } catch (e) {} }
     loop.stop();
     try { if (yt && ytReady) yt.stopVideo(); } catch (e) {}
     showPlayer(false);
@@ -743,10 +762,46 @@
 
   function playerVisible() { return $("playerScreen").className.indexOf("hidden") < 0; }
 
+  // Na LG o botão Voltar do controle volta no histórico (como no navegador): ao sair do
+  // player, ou ao voltar da página de login do Google, cai aqui.
+  window.addEventListener("popstate", function () {
+    if (playerVisible()) stopPlayback();
+    if (loginVisible()) hideLogin();
+  });
+  var IS_WEBOS = /Web0S|webOS/i.test(navigator.userAgent) || /[?&]app=webos/.test(location.search);
+
+  function back() {
+    // Na LG, o próprio sistema chama history.back(); por garantia, para depois de 400 ms.
+    if (IS_WEBOS) {
+      setTimeout(function () { if (playerVisible()) stopPlayback(); }, 400);
+      return;
+    }
+    if (history.state && history.state.player) history.back();
+    else stopPlayback();
+  }
+
+  // ---------------- login no YouTube (Premium no player incorporado)
+
+  function loginVisible() { return $("login").className.indexOf("hidden") < 0; }
+  function askLogin() { $("login").className = "login-panel"; }
+  function hideLogin() { $("login").className = "login-panel hidden"; }
+  function goLogin() {
+    // Depois de entrar, o YouTube mostra a página da assinatura (dá para conferir o Premium).
+    var next = "https://www.youtube.com/signin?action_handle_signin=true&app=desktop&hl=pt-BR&next=%2Fpaid_memberships";
+    location.href = "https://accounts.google.com/ServiceLogin?service=youtube&uilel=3&passive=true&hl=pt-BR&continue=" +
+      encodeURIComponent(next);
+  }
+
   document.addEventListener("keydown", function (ev) {
     var k = ev.keyCode;
+    if (loginVisible()) {
+      if (k === K.OK) goLogin();
+      else if (k === K.BACK || k === K.ESC || k === K.BKSP) hideLogin();
+      ev.preventDefault();
+      return;
+    }
     if (playerVisible()) {
-      if (k === K.BACK || k === K.ESC || k === K.BKSP || k === K.STOP) { stopPlayback(); ev.preventDefault(); return; }
+      if (k === K.BACK || k === K.ESC || k === K.BKSP || k === K.STOP) { back(); ev.preventDefault(); return; }
       if (k === K.OK || k === K.PLAYPAUSE) loop.togglePause();
       else if (k === K.PLAY) loop.resume();
       else if (k === K.PAUSE) loop.pause();

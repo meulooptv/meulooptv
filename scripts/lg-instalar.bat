@@ -20,7 +20,8 @@ if errorlevel 1 (
 
 echo.
 echo [1/4] Empacotando o app...
-call ares-package "%RAIZ%\webos" -o "%RAIZ%\saida" -n || goto erro
+if exist "%RAIZ%\saida\lg" rmdir /s /q "%RAIZ%\saida\lg"
+call ares-package "%RAIZ%\webos" -o "%RAIZ%\saida\lg" -n || goto erro
 
 echo.
 echo [2/4] Cadastrando a TV %NOME% (%IP%)...
@@ -34,7 +35,7 @@ call ares-novacom --device %NOME% --getkey || goto erro
 
 echo.
 echo [4/4] Instalando e abrindo...
-call ares-install --device %NOME% "%RAIZ%\saida\br.com.meulooptv.tv_1.0.0_all.ipk" || goto erro
+for %%f in ("%RAIZ%\saida\lg\*.ipk") do call ares-install --device %NOME% "%%~f" || goto erro
 call ares-launch --device %NOME% br.com.meulooptv.tv
 
 echo.

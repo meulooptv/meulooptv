@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=1920, initial-scale=1">
 <meta name="referrer" content="strict-origin-when-cross-origin">
 <title>Meu Loop TV</title>
-<link rel="stylesheet" href="tv.css?v=1">
+<link rel="stylesheet" href="tv.css?v=2">
 </head>
 <body>
   <div id="home" class="screen">
@@ -27,6 +27,20 @@
     <div id="grid" class="grid"></div>
   </div>
 
+  <div id="login" class="login-panel hidden">
+    <div class="login-box">
+      <div class="login-title">Entrar no YouTube</div>
+      <div class="login-text">
+        Para os vídeos tocarem sem anúncios, entre com a conta do <b>YouTube Premium</b>.<br><br>
+        1. Aperte <b>OK</b>: abre a página de login do Google.<br>
+        2. Digite e-mail e senha (o teclado aparece na tela) e confirme no celular, se pedir.<br>
+        3. Ao terminar, aparece a página da assinatura. Aperte <b>Voltar</b> até voltar ao Meu Loop TV.<br><br>
+        Basta fazer uma vez nesta TV.
+      </div>
+      <div class="login-keys">OK: continuar · Voltar: cancelar</div>
+    </div>
+  </div>
+
   <div id="playerScreen" class="screen hidden">
     <div id="player"></div>
     <div id="shield"></div>
@@ -38,7 +52,7 @@
   </div>
 
   <script src="../config.js?v=1"></script>
-  <script src="tv.js?v=1"></script>
+  <script src="tv.js?v=2"></script>
   <script src="https://www.youtube.com/iframe_api"></script>
 </body>
 </html>

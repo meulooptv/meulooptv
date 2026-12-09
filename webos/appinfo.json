@@ -1,6 +1,6 @@
 {
   "id": "br.com.meulooptv.tv",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "vendor": "Meu Loop TV",
   "type": "web",
   "main": "index.html",
@@ -10,6 +10,5 @@
   "splashBackground": "splash.png",
   "bgColor": "#060b16",
   "resolution": "1920x1080",
-  "disableBackHistoryAPI": true,
   "requiredACG": []
 }

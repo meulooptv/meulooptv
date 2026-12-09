@@ -349,6 +349,15 @@ function renderHome() {
     const box = document.getElementById("tvs");
     box.innerHTML = tvHtml;
     box.querySelectorAll("[data-cmd]").forEach((b) => { b.onclick = () => sendCommand(b.dataset.cmd, null, b.dataset.tv); });
+    box.querySelectorAll("[data-target]").forEach((b) => {
+      b.onclick = () => {
+        setTarget(b.dataset.target);
+        homeSig.tvs = "";
+        renderHome();
+        const t = tvs.find((x) => x.tv_id === b.dataset.target);
+        toast(t ? `Os vídeos vão tocar na ${t.name}.` : "Os vídeos vão tocar em todas as TVs.");
+      };
+    });
   }
   const listHtml = renderLists();
   if (listHtml !== homeSig.lists) {
@@ -415,13 +424,38 @@ async function playlistAction(act, id) {
   }
 }
 
+// Com mais de uma TV, cada celular escolhe onde "Tocar na TV" vai tocar (fica lembrado).
+function targetTvId() {
+  if (tvs.length === 1) return tvs[0].tv_id;
+  let saved = null;
+  try { saved = localStorage.getItem("mlt_target"); } catch (e) {}
+  if (saved === "all") return null;
+  if (saved && tvs.some((t) => t.tv_id === saved)) return saved;
+  const online = tvs.find((t) => tvOnline(t));
+  return (online || tvs[0]).tv_id;
+}
+
+function setTarget(id) {
+  try { localStorage.setItem("mlt_target", id); } catch (e) {}
+}
+
+function renderTargetPicker() {
+  if (tvs.length < 2) return "";
+  const target = targetTvId();
+  const chip = (id, label, on) =>
+    `<button class="chip ${on ? "on" : ""}" data-target="${id}">${label}</button>`;
+  return `<div class="targets"><span class="small muted">Tocar em:</span>
+    ${tvs.map((t) => chip(t.tv_id, `<span class="dot ${tvOnline(t) ? "on" : "off"}"></span>${esc(t.name)}`, target === t.tv_id)).join("")}
+    ${chip("all", "Todas", target === null)}</div>`;
+}
+
 function renderTvs() {
   if (!tvs.length) {
     return `<div class="card tv"><div class="state"><span class="dot"></span><b>Nenhuma TV conectada</b></div>
       <p class="small muted">Abra o Meu Loop TV na TV: ela mostra um código de 6 números.</p>
       <button onclick="location.hash='#/tv'">📺 Conectar a TV</button></div>`;
   }
-  return tvs.map((tv) => {
+  return renderTargetPicker() + tvs.map((tv) => {
     const online = tvOnline(tv);
     const v = videos.find((x) => x.id === tv.video_id);
     const state = STATES[tv.state] || tv.state;
@@ -475,14 +509,15 @@ async function sendCommand(command, videoId = null, tvId = null, playlistId = nu
     toast("Conecte a TV primeiro.", true);
     return go("#/tv");
   }
-  const target = tvId || (tvs.length === 1 ? tvs[0].tv_id : null);
+  const target = tvId || targetTvId();
   const row = { command, video_id: videoId, tv_id: target };
   if (playlistId) row.playlist_id = playlistId;
   const { error } = await sb.from("tv_commands").insert(row);
   if (error) return toast(friendlyError(error), true);
   const tv = tvs.find((t) => t.tv_id === target);
   const offline = tv && !tvOnline(tv);
-  toast(offline ? "Enviado. A TV parece desligada: o comando vale por 2 minutos." : "Enviado para a TV.");
+  const name = tv && tvs.length > 1 ? ` (${tv.name})` : target === null && tvs.length > 1 ? " (todas)" : "";
+  toast(offline ? `Enviado${name}. A TV parece desligada: o comando vale por 2 minutos.` : `Enviado para a TV${name}.`);
 }
 
 async function pasteAndAdd() {

@@ -175,3 +175,9 @@ label { display: block; color: var(--muted); font-size: 14px; margin: 12px 0 6px
 }
 #toast.show { transform: translateX(-50%) translateY(0); }
 #toast.error { background: #6b1f2b; }
+
+/* Escolha da TV quando a família tem mais de uma */
+.targets { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 4px 0 10px; }
+.chip { min-height: 40px; padding: 6px 14px; border-radius: 999px; font-size: 15px; gap: 6px; }
+.chip.on { background: var(--accent); }
+.chip .dot { width: 8px; height: 8px; }

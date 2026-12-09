@@ -364,8 +364,9 @@
 
     // Só redesenha se a lista mudou (evita piscar e não perde o cartão selecionado).
     var sig = JSON.stringify(newItems.map(function (it) {
-      return it.kind === "seq" ? [it.id, it.pl.title, it.videos.map(function (v) { return v.id; })]
-        : [it.id, it.v.title, it.v.favorite, it.v.mode, it.v.start_ms, it.v.end_ms, it.v.youtube_id];
+      if (it.kind === "seq") return [it.id, it.pl.title, it.videos.map(function (v) { return v.id; })];
+      if (it.kind === "video") return [it.id, it.v.title, it.v.favorite, it.v.mode, it.v.start_ms, it.v.end_ms, it.v.youtube_id];
+      return [it.id];
     }));
     if (sig === gridSig) return;
     var focusedId = items[focusIndex] && items[focusIndex].id;

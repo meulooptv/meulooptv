@@ -53,3 +53,13 @@ html, body {
 .bar-title { font-size: 40px; font-weight: bold; }
 .bar-info { font-size: 28px; color: #c8d3e6; margin-top: 8px; }
 .bar-keys { font-size: 22px; color: #9fb0cc; margin-top: 14px; }
+
+/* Cartão e painel de login no YouTube */
+.login-thumb { background: #c4302b; }
+.login-icon { position: absolute; top: 50%; left: 50%; width: 120px; height: 120px; margin: -60px 0 0 -60px;
+  border-radius: 60px; background: rgba(255,255,255,.95); color: #c4302b; font-size: 64px; line-height: 120px; text-align: center; }
+.login-panel { position: absolute; top: 0; left: 0; right: 0; bottom: 0; background: rgba(6, 11, 22, .92); z-index: 5; }
+.login-box { width: 1200px; margin: 150px auto 0; background: #0b1426; border-radius: 28px; padding: 56px 64px; }
+.login-title { font-size: 48px; font-weight: bold; }
+.login-text { font-size: 32px; line-height: 48px; color: #c8d3e6; margin-top: 24px; }
+.login-keys { font-size: 26px; color: #5fa0ff; margin-top: 32px; }

@@ -23,7 +23,6 @@ import br.com.meulooptv.diagnostics.DiagnosticItem
 import br.com.meulooptv.diagnostics.DiagnosticsStore
 import br.com.meulooptv.diagnostics.OfficialActiveTest
 import br.com.meulooptv.domain.LoopMode
-import br.com.meulooptv.domain.LoopPlan
 import br.com.meulooptv.domain.LoopSegment
 import br.com.meulooptv.loop.LoopConfig
 import br.com.meulooptv.loop.LoopEngine
@@ -31,6 +30,7 @@ import br.com.meulooptv.loop.LoopState
 import br.com.meulooptv.loop.LoopStatus
 import br.com.meulooptv.playback.EngineType
 import br.com.meulooptv.playback.PlaybackHub
+import br.com.meulooptv.playback.PlaybackRequest
 import br.com.meulooptv.ui.MainActivity
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
@@ -81,18 +81,12 @@ class LoopForegroundService : LifecycleService() {
             shutdown()
             return
         }
-        val videoId = intent.getStringExtra(EXTRA_VIDEO)
-        if (videoId == null) {
+        val request = PlaybackRequest.fromJson(intent.getStringExtra(EXTRA_REQUEST))
+        if (request == null) {
             shutdown()
             return
         }
-        val startMs = intent.getLongExtra(EXTRA_START, 0L)
-        val endMs = intent.getLongExtra(EXTRA_END, -1L).takeIf { it >= 0 }
-        val mode = runCatching { LoopMode.valueOf(intent.getStringExtra(EXTRA_MODE) ?: "") }
-            .getOrDefault(LoopMode.DEFAULT)
-        val repeat = intent.getIntExtra(EXTRA_REPEAT, 1)
-        val cloudId = intent.getStringExtra(EXTRA_CLOUD_ID)
-        val plan = LoopPlan.single(LoopSegment(videoId, startMs, endMs), mode, repeat)
+        val plan = request.plan
 
         engine?.stop()
         stateJob?.cancel()
@@ -108,7 +102,7 @@ class LoopForegroundService : LifecycleService() {
         hubController?.let { PlaybackHub.unregister(it) }
         val controller = object : PlaybackHub.Controller {
             override val engineType = EngineType.OFFICIAL
-            override val cloudVideoId = cloudId
+            override val cloudVideoId get() = request.cloudIdAt(e.state.value.segmentIndex)
             override val state = e.state
             override fun pause() = e.pause()
             override fun resume() = e.resume()
@@ -270,22 +264,15 @@ class LoopForegroundService : LifecycleService() {
         const val ACTION_TOGGLE_PAUSE = "br.com.meulooptv.action.TOGGLE_PAUSE"
         const val ACTION_RESTART = "br.com.meulooptv.action.RESTART_SEGMENT"
 
-        private const val EXTRA_VIDEO = "video"
-        private const val EXTRA_START = "start"
-        private const val EXTRA_END = "end"
-        private const val EXTRA_MODE = "mode"
-        private const val EXTRA_REPEAT = "repeat"
-        private const val EXTRA_CLOUD_ID = "cloud_id"
+        private const val EXTRA_REQUEST = "request"
 
-        fun start(context: Context, segment: LoopSegment, mode: LoopMode, repeatCount: Int, cloudVideoId: String? = null) {
+        fun start(context: Context, segment: LoopSegment, mode: LoopMode, repeatCount: Int, cloudVideoId: String? = null) =
+            start(context, PlaybackRequest.single(segment, mode, repeatCount, cloudVideoId))
+
+        fun start(context: Context, request: PlaybackRequest) {
             val intent = Intent(context, LoopForegroundService::class.java)
                 .setAction(ACTION_START)
-                .putExtra(EXTRA_VIDEO, segment.videoId)
-                .putExtra(EXTRA_START, segment.startMs)
-                .putExtra(EXTRA_END, segment.endMs ?: -1L)
-                .putExtra(EXTRA_MODE, mode.name)
-                .putExtra(EXTRA_REPEAT, repeatCount)
-                .putExtra(EXTRA_CLOUD_ID, cloudVideoId)
+                .putExtra(EXTRA_REQUEST, request.toJson())
             ContextCompat.startForegroundService(context, intent)
         }
 

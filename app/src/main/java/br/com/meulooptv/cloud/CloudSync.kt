@@ -42,12 +42,16 @@ object CloudSync {
     private const val LIBRARY_MS = 20_000L
     private const val STATUS_MS = 15_000L
     private const val PAIRING_RENEW_MS = 13 * 60_000L
+    private val LIBRARY_COMMANDS = setOf("PLAY_VIDEO", "PLAY_PLAYLIST", "RELOAD_LIBRARY")
 
     private val _ui = MutableStateFlow(Ui(Phase.CONNECTING))
     val ui: StateFlow<Ui> = _ui.asStateFlow()
 
     private val _library = MutableStateFlow<List<CloudVideo>>(emptyList())
     val library: StateFlow<List<CloudVideo>> = _library.asStateFlow()
+
+    private val _playlists = MutableStateFlow<List<CloudPlaylist>>(emptyList())
+    val playlists: StateFlow<List<CloudPlaylist>> = _playlists.asStateFlow()
 
     private lateinit var app: Context
     private var rest: SupabaseRest? = null
@@ -64,6 +68,7 @@ object CloudSync {
         if (::app.isInitialized) return
         app = context.applicationContext
         _library.value = loadCache()
+        _playlists.value = loadPlaylistCache()
         if (!CloudConfig.isConfigured) {
             _ui.value = Ui(Phase.DISABLED, message = "A nuvem não está configurada neste aparelho.")
             return
@@ -120,9 +125,11 @@ object CloudSync {
 
         if (!poll.paired) {
             // Fora da família: não mostra mais a lista antiga.
-            if (_library.value.isNotEmpty()) {
+            if (_library.value.isNotEmpty() || _playlists.value.isNotEmpty()) {
                 _library.value = emptyList()
                 saveCache(emptyList())
+                _playlists.value = emptyList()
+                savePlaylistCache(emptyList())
             }
             if (_ui.value.phase != Phase.NEEDS_PAIRING) {
                 _ui.value = Ui(Phase.NEEDS_PAIRING)
@@ -143,7 +150,7 @@ object CloudSync {
         _ui.value = Ui(Phase.PAIRED, familyName = poll.familyName, tvName = poll.tvName)
 
         val needsLibrary = !wasPaired || forceLibrary || now - lastLibraryAt > LIBRARY_MS ||
-            poll.commands.any { it.command == "PLAY_VIDEO" || it.command == "RELOAD_LIBRARY" }
+            poll.commands.any { it.command in LIBRARY_COMMANDS }
         if (needsLibrary) refreshLibrary(r)
 
         for (c in poll.commands) execute(c)
@@ -157,12 +164,22 @@ object CloudSync {
             _library.value = list
             saveCache(list)
         }
+        // Sequências: se a tabela ainda não existir na nuvem, segue só com os vídeos.
+        try {
+            val pl = CloudPlaylist.parseList(r.get("playlists?select=*&order=position.asc,created_at.asc"))
+            if (pl != _playlists.value) {
+                _playlists.value = pl
+                savePlaylistCache(pl)
+            }
+        } catch (e: SupabaseRest.HttpException) {
+            AppLog.w("Sequências indisponíveis: ${e.friendly}")
+        }
         lastLibraryAt = SystemClock.elapsedRealtime()
         forceLibrary = false
     }
 
     private fun execute(c: TvCommand) {
-        AppLog.d("Comando do celular: ${c.command} ${c.videoId ?: ""}")
+        AppLog.d("Comando do celular: ${c.command} ${c.videoId ?: c.playlistId ?: ""}")
         val controller = PlaybackHub.current.value
         when (c.command) {
             "PLAY_VIDEO" -> {
@@ -171,6 +188,14 @@ object CloudSync {
                     AppLog.w("Vídeo ${c.videoId} não está na lista")
                 } else {
                     PlaybackLauncher.play(app, video)
+                }
+            }
+            "PLAY_PLAYLIST" -> {
+                val pl = _playlists.value.firstOrNull { it.id == c.playlistId }
+                if (pl == null) {
+                    AppLog.w("Sequência ${c.playlistId} não encontrada")
+                } else if (!PlaybackLauncher.play(app, pl, _library.value)) {
+                    AppLog.w("Sequência ${pl.title} sem vídeos visíveis")
                 }
             }
             "PAUSE" -> controller?.pause()
@@ -230,5 +255,15 @@ object CloudSync {
 
     private fun saveCache(list: List<CloudVideo>) {
         prefs().edit().putString("library", CloudVideo.listToJson(list)).apply()
+    }
+
+    private fun loadPlaylistCache(): List<CloudPlaylist> = try {
+        prefs().getString("playlists", null)?.let { CloudPlaylist.parseList(it) } ?: emptyList()
+    } catch (e: Exception) {
+        emptyList()
+    }
+
+    private fun savePlaylistCache(list: List<CloudPlaylist>) {
+        prefs().edit().putString("playlists", CloudPlaylist.listToJson(list)).apply()
     }
 }

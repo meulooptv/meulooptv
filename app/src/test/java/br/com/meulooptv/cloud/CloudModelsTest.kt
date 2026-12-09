@@ -1,6 +1,8 @@
 package br.com.meulooptv.cloud
 
 import br.com.meulooptv.domain.LoopMode
+import br.com.meulooptv.domain.LoopPlan
+import br.com.meulooptv.playback.PlaybackRequest
 import br.com.meulooptv.playback.EngineType
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -68,5 +70,38 @@ class CloudModelsTest {
         assertNull(p.commands[1].videoId)
         assertFalse(PollResult.parse("""{"paired":false}""").paired)
         assertEquals("123456", PollResult.parseText("\"123456\""))
+    }
+
+    @Test
+    fun le_comando_de_sequencia() {
+        val p = PollResult.parse(
+            """{"paired":true,"commands":[{"id":9,"command":"PLAY_PLAYLIST","video_id":null,"playlist_id":"p1"}]}""",
+        )
+        assertEquals("PLAY_PLAYLIST", p.commands[0].command)
+        assertEquals("p1", p.commands[0].playlistId)
+        assertNull(p.commands[0].videoId)
+    }
+
+    @Test
+    fun sequencia_pula_videos_escondidos_e_apagados() {
+        val list = CloudVideo.parseList(json) // "a" está escondido, "b" visível
+        val pl = CloudPlaylist.parseList(
+            """[{"id":"p1","title":"Trem e bombeiro","video_ids":["b","apagado","a","b"],"visible":true,"position":0}]""",
+        ).single()
+        assertEquals(listOf("b", "b"), pl.playableVideos(list).map { it.id })
+        assertEquals(listOf(pl), CloudPlaylist.parseList(CloudPlaylist.listToJson(listOf(pl))))
+    }
+
+    @Test
+    fun pedido_de_reproducao_ida_e_volta() {
+        val list = CloudVideo.parseList(json)
+        val segs = list.map { it.segment() }
+        val req = PlaybackRequest(LoopPlan(segs, LoopMode.SEQUENCE), list.map { it.id }, "p1")
+        val back = PlaybackRequest.fromJson(req.toJson())!!
+        assertEquals(req, back)
+        assertEquals(list[1].id, back.cloudIdAt(1))
+        assertNull(back.cloudIdAt(5))
+        assertNull(PlaybackRequest.fromJson("lixo"))
+        assertNull(PlaybackRequest.fromJson(null))
     }
 }

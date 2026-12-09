@@ -13,6 +13,7 @@ import androidx.recyclerview.widget.GridLayoutManager
 import androidx.recyclerview.widget.RecyclerView
 import br.com.meulooptv.R
 import br.com.meulooptv.cloud.CloudConfig
+import br.com.meulooptv.cloud.CloudPlaylist
 import br.com.meulooptv.cloud.CloudSync
 import br.com.meulooptv.cloud.CloudVideo
 import br.com.meulooptv.playback.EngineType
@@ -47,7 +48,12 @@ class HomeActivity : ComponentActivity() {
         pairSteps = findViewById(R.id.pairSteps)
         status = findViewById(R.id.homeStatus)
 
-        adapter = VideoGridAdapter(lifecycleScope) { video -> PlaybackLauncher.play(this, video) }
+        adapter = VideoGridAdapter(lifecycleScope) { item ->
+            when (item) {
+                is HomeItem.Video -> PlaybackLauncher.play(this, item.video)
+                is HomeItem.Sequence -> PlaybackLauncher.play(this, item.playlist, CloudSync.library.value)
+            }
+        }
         grid.layoutManager = GridLayoutManager(this, COLUMNS)
         grid.adapter = adapter
         grid.itemAnimator = null
@@ -58,8 +64,8 @@ class HomeActivity : ComponentActivity() {
 
         lifecycleScope.launch {
             repeatOnLifecycle(Lifecycle.State.STARTED) {
-                combine(CloudSync.ui, CloudSync.library) { ui, list -> ui to list }
-                    .collect { (ui, list) -> render(ui, list) }
+                combine(CloudSync.ui, CloudSync.library, CloudSync.playlists) { ui, list, pls -> Triple(ui, list, pls) }
+                    .collect { (ui, list, pls) -> render(ui, list, pls) }
             }
         }
     }
@@ -72,8 +78,13 @@ class HomeActivity : ComponentActivity() {
         CloudSync.refreshNow()
     }
 
-    private fun render(ui: CloudSync.Ui, all: List<CloudVideo>) {
-        val visible = all.filter { it.visible }
+    private fun render(ui: CloudSync.Ui, all: List<CloudVideo>, playlists: List<CloudPlaylist>) {
+        // Sequências primeiro (só as que têm vídeo visível), depois os vídeos.
+        val visible: List<HomeItem> =
+            playlists.filter { it.visible }
+                .map { HomeItem.Sequence(it, it.playableVideos(all)) }
+                .filter { it.videos.isNotEmpty() } +
+                all.filter { it.visible }.map { HomeItem.Video(it) }
         status.text = when (ui.phase) {
             CloudSync.Phase.PAIRED ->
                 listOfNotNull(ui.familyName, ui.tvName).joinToString(" · ") +

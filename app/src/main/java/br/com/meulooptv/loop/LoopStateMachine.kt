@@ -25,7 +25,17 @@ class LoopStateMachine(private val config: LoopConfig = LoopConfig()) {
     private enum class Command { PLAY, PAUSE }
 
     private data class PendingSeek(val targetMs: Long, val issuedAt: Long, val attempts: Int)
-    private data class PendingLoad(val videoId: String, val startMs: Long, val issuedAt: Long, val attempts: Int)
+    /**
+     * [previousTitle]: título do vídeo que está sendo trocado. Quando o player não informa o
+     * ID (YouTube oficial), é por ele que se sabe se o vídeo novo já entrou.
+     */
+    private data class PendingLoad(
+        val videoId: String,
+        val startMs: Long,
+        val issuedAt: Long,
+        val attempts: Int,
+        val previousTitle: String? = null,
+    )
 
     private var plan: LoopPlan? = null
     private var index = 0
@@ -295,7 +305,15 @@ class LoopStateMachine(private val config: LoopConfig = LoopConfig()) {
     }
 
     private fun onPendingLoad(pl: PendingLoad, snap: PlayerSnapshot, now: Long): LoopDecision? {
-        val sameVideo = snap.videoId == null || snap.videoId == pl.videoId
+        val sameVideo = if (snap.videoId != null) {
+            snap.videoId == pl.videoId
+        } else {
+            // Sem ID: enquanto o título ainda for o do vídeo antigo (ou estiver vazio), a troca
+            // não aconteceu. Depois de um tempo aceita mesmo assim (vídeos com o mesmo nome).
+            val old = pl.previousTitle
+            old == null || now - pl.issuedAt >= config.titleSwitchWaitMs ||
+                (!snap.title.isNullOrBlank() && snap.title != old)
+        }
         if (sameVideo && snap.status == PlayerStatus.PLAYING) {
             pendingLoad = null
             lockedTitle = null
@@ -308,7 +326,7 @@ class LoopStateMachine(private val config: LoopConfig = LoopConfig()) {
         }
         if (now - pl.issuedAt >= config.loadTimeoutMs) {
             return if (pl.attempts < config.maxLoadAttempts) {
-                val actions = issueLoad(pl.videoId, pl.startMs, now, pl.attempts + 1)
+                val actions = issueLoad(pl.videoId, pl.startMs, now, pl.attempts + 1, pl.previousTitle)
                 LoopDecision(actions, config.slowPollMs)
             } else {
                 pendingLoad = null
@@ -509,7 +527,7 @@ class LoopStateMachine(private val config: LoopConfig = LoopConfig()) {
                     issueLoopSeek(startOf(next), now, playerEnded)
                 } else {
                     lastLoopSeekAt = null
-                    issueLoad(next.videoId, startOf(next), now, attempts = 1)
+                    issueLoad(next.videoId, startOf(next), now, attempts = 1, previousTitle = lockedTitle)
                 }
             }
         }
@@ -535,9 +553,15 @@ class LoopStateMachine(private val config: LoopConfig = LoopConfig()) {
         }
     }
 
-    private fun issueLoad(videoId: String, startMs: Long, now: Long, attempts: Int): List<LoopAction> {
+    private fun issueLoad(
+        videoId: String,
+        startMs: Long,
+        now: Long,
+        attempts: Int,
+        previousTitle: String? = null,
+    ): List<LoopAction> {
         pendingSeek = null
-        pendingLoad = PendingLoad(videoId, startMs, now, attempts)
+        pendingLoad = PendingLoad(videoId, startMs, now, attempts, previousTitle)
         lockedTitle = null
         foreignSince = null
         lastPlayRequestAt = null

@@ -53,6 +53,8 @@ data class LoopConfig(
     val fullVideoEndMarginMs: Long = 300,
     /** Tempo que um "outro vídeo" precisa persistir antes de o loop ser suspenso. */
     val foreignVideoConfirmMs: Long = 4_000,
+    /** Sem ID do vídeo: quanto esperar o título mudar depois de pedir outro vídeo. */
+    val titleSwitchWaitMs: Long = 12_000,
     /** Voltas "rápidas demais" seguidas que indicam que o seek não está funcionando. */
     val suspiciousLoopsBeforeFail: Int = 3,
 )

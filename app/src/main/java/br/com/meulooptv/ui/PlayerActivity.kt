@@ -37,6 +37,7 @@ import br.com.meulooptv.loop.LoopStatus
 import br.com.meulooptv.network.ConnectivityMonitor
 import br.com.meulooptv.playback.EngineType
 import br.com.meulooptv.playback.PlaybackHub
+import br.com.meulooptv.playback.PlaybackRequest
 import br.com.meulooptv.playback.embedded.EmbeddedErrors
 import br.com.meulooptv.playback.embedded.EmbeddedYouTubeEngine
 import kotlinx.coroutines.delay
@@ -61,8 +62,12 @@ class PlayerActivity : ComponentActivity() {
     private lateinit var btnPause: Button
     private lateinit var btnLoop: Button
 
-    private lateinit var segment: LoopSegment
+    private lateinit var request: PlaybackRequest
     private lateinit var plan: LoopPlan
+
+    /** Trecho em reprodução (muda numa sequência). */
+    private val segment: LoopSegment
+        get() = (if (::engine.isInitialized) engine.state.value.segment else null) ?: plan.first
 
     private val hideHandler = Handler(Looper.getMainLooper())
     private val hideRunnable = Runnable { hideBar() }
@@ -82,19 +87,11 @@ class PlayerActivity : ComponentActivity() {
         window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         hideSystemBars()
 
-        val videoId = intent.getStringExtra(EXTRA_VIDEO)
-        if (videoId == null) {
+        request = PlaybackRequest.fromJson(intent.getStringExtra(EXTRA_REQUEST)) ?: run {
             finish()
             return
         }
-        segment = LoopSegment(
-            videoId,
-            intent.getLongExtra(EXTRA_START, 0L),
-            intent.getLongExtra(EXTRA_END, -1L).takeIf { it >= 0 },
-        )
-        val mode = runCatching { LoopMode.valueOf(intent.getStringExtra(EXTRA_MODE) ?: "") }
-            .getOrDefault(LoopMode.DEFAULT)
-        plan = LoopPlan.single(segment, mode, intent.getIntExtra(EXTRA_REPEAT, 1))
+        plan = request.plan
 
         webView = try {
             WebView(this)
@@ -142,13 +139,13 @@ class PlayerActivity : ComponentActivity() {
         findViewById<Button>(R.id.btnBack).setOnClickListener { finish() }
 
         pageLoadedAt = SystemClock.elapsedRealtime()
-        player.loadPlayer(segment.videoId, segment.startMs)
+        player.loadPlayer(plan.first.videoId, plan.first.startMs)
         engine.start(plan)
 
         val loopEngine = engine
         val controller = object : PlaybackHub.Controller {
             override val engineType = EngineType.EMBEDDED
-            override val cloudVideoId = intent.getStringExtra(EXTRA_CLOUD_ID)
+            override val cloudVideoId get() = request.cloudIdAt(loopEngine.state.value.segmentIndex)
             override val state = loopEngine.state
             override fun pause() = loopEngine.pause()
             override fun resume() = loopEngine.resume()
@@ -335,11 +332,13 @@ class PlayerActivity : ComponentActivity() {
 
     private fun render(state: LoopState) {
         lastState = state
-        val end = segment.endMs?.let { TimeFormat.format(it) } ?: "fim"
+        val seg = state.segment ?: plan.first
+        val end = seg.endMs?.let { TimeFormat.format(it) } ?: "fim"
         tvStatus.text = buildString {
+            if (plan.segments.size > 1) append("Vídeo ${state.segmentIndex + 1} de ${plan.segments.size}  ·  ")
             append(state.message)
             append("  ·  volta ${state.completedLoops}")
-            append("  ·  ${TimeFormat.format(state.positionMs)} (trecho ${TimeFormat.format(segment.startMs)}–$end)")
+            append("  ·  ${TimeFormat.format(state.positionMs)} (trecho ${TimeFormat.format(seg.startMs)}–$end)")
         }
         val paused = state.status == LoopStatus.PAUSED_BY_USER || state.status == LoopStatus.FINISHED
         btnPause.setText(if (paused) R.string.btn_resume else R.string.btn_pause)
@@ -385,12 +384,7 @@ class PlayerActivity : ComponentActivity() {
     }
 
     companion object {
-        private const val EXTRA_VIDEO = "video"
-        private const val EXTRA_START = "start"
-        private const val EXTRA_END = "end"
-        private const val EXTRA_MODE = "mode"
-        private const val EXTRA_REPEAT = "repeat"
-        private const val EXTRA_CLOUD_ID = "cloud_id"
+        private const val EXTRA_REQUEST = "request"
 
         private const val AUTO_HIDE_MS = 6_000L
         private const val PAGE_READY_TIMEOUT_MS = 25_000L
@@ -402,13 +396,10 @@ class PlayerActivity : ComponentActivity() {
             mode: LoopMode,
             repeatCount: Int,
             cloudVideoId: String? = null,
-        ): Intent =
+        ): Intent = intent(context, PlaybackRequest.single(segment, mode, repeatCount, cloudVideoId))
+
+        fun intent(context: Context, request: PlaybackRequest): Intent =
             Intent(context, PlayerActivity::class.java)
-                .putExtra(EXTRA_CLOUD_ID, cloudVideoId)
-                .putExtra(EXTRA_VIDEO, segment.videoId)
-                .putExtra(EXTRA_START, segment.startMs)
-                .putExtra(EXTRA_END, segment.endMs ?: -1L)
-                .putExtra(EXTRA_MODE, mode.name)
-                .putExtra(EXTRA_REPEAT, repeatCount)
+                .putExtra(EXTRA_REQUEST, request.toJson())
     }
 }

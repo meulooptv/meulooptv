@@ -247,6 +247,32 @@ class LoopStateMachineTest {
     }
 
     @Test
+    fun sequencia_no_youtube_oficial_sem_id_nao_suspende() {
+        // YouTube oficial: sem ID do vídeo, só o título; o vídeo antigo segue tocando ~3 s
+        // depois do pedido de troca. O motor não pode travar no título antigo.
+        val other = "dQw4w9WgXcQ"
+        val p = LoopPlan(
+            listOf(LoopSegment(video, start, end), LoopSegment(other, 10_000, 20_000)),
+            LoopMode.SEQUENCE,
+        )
+        val player = SimulatedPlayer(startPositionMs = start)
+        player.reportVideoId = false
+        player.titles = mapOf(video to "Vídeo do trem", other to "Vídeo do bombeiro")
+        player.title = "Vídeo do trem"
+        player.loadSwitchDelayMs = 3_000
+        val m = started(player, p)
+        var now = simulate(m, player, 0, segLen + 8_000)
+        assertEquals(1, player.loadCount)
+        assertEquals("Vídeo do bombeiro", player.title)
+        assertEquals(1, m.state.segmentIndex)
+        // Três voltas completas pela sequência, sem suspender nem recarregar à toa.
+        now = simulate(m, player, now, now + 3 * (segLen + 10_000 + 8_000))
+        assertTrue(m.state.status.toString(), m.state.status != LoopStatus.FOREIGN_VIDEO)
+        assertTrue(m.state.status.toString(), m.state.status != LoopStatus.FAILED)
+        assertTrue("cargas: ${player.loadCount}", player.loadCount in 6..8)
+    }
+
+    @Test
     fun inicio_depois_do_fim_do_video_falha_com_mensagem() {
         val player = SimulatedPlayer(durationMs = 10 * 60_000L, startPositionMs = 0)
         val m = started(player, LoopPlan.single(LoopSegment(video, 20 * 60_000L, 21 * 60_000L)))

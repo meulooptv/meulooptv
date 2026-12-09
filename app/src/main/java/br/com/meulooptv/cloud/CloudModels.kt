@@ -74,7 +74,55 @@ data class CloudVideo(
     }
 }
 
-data class TvCommand(val id: Long, val command: String, val videoId: String?)
+/** Uma sequência: vários vídeos da lista tocados um depois do outro, em loop (tabela public.playlists). */
+data class CloudPlaylist(
+    val id: String,
+    val title: String,
+    val videoIds: List<String>,
+    val visible: Boolean,
+    val position: Int,
+    val createdAt: String,
+) {
+    /** Os vídeos na ordem da sequência, pulando os escondidos e os que foram apagados. */
+    fun playableVideos(library: List<CloudVideo>): List<CloudVideo> {
+        val byId = library.associateBy { it.id }
+        return videoIds.mapNotNull { byId[it] }.filter { it.visible }
+    }
+
+    fun toJson(): JSONObject = JSONObject()
+        .put("id", id)
+        .put("title", title)
+        .put("video_ids", JSONArray(videoIds))
+        .put("visible", visible)
+        .put("position", position)
+        .put("created_at", createdAt)
+
+    companion object {
+        fun fromJson(o: JSONObject): CloudPlaylist {
+            val ids = o.optJSONArray("video_ids") ?: JSONArray()
+            return CloudPlaylist(
+                id = o.getString("id"),
+                title = o.optString("title"),
+                videoIds = (0 until ids.length()).map { ids.getString(it) },
+                visible = o.optBoolean("visible", true),
+                position = o.optInt("position", 0),
+                createdAt = o.optString("created_at"),
+            )
+        }
+
+        fun parseList(json: String): List<CloudPlaylist> {
+            val arr = JSONArray(json)
+            return (0 until arr.length())
+                .map { fromJson(arr.getJSONObject(it)) }
+                .sortedWith(compareBy<CloudPlaylist> { it.position }.thenBy { it.createdAt })
+        }
+
+        fun listToJson(list: List<CloudPlaylist>): String =
+            JSONArray().apply { list.forEach { put(it.toJson()) } }.toString()
+    }
+}
+
+data class TvCommand(val id: Long, val command: String, val videoId: String?, val playlistId: String? = null)
 
 data class PollResult(
     val paired: Boolean,
@@ -96,6 +144,7 @@ data class PollResult(
                         id = c.optLong("id"),
                         command = c.optString("command"),
                         videoId = if (c.isNull("video_id")) null else c.optString("video_id"),
+                        playlistId = if (c.isNull("playlist_id")) null else c.optString("playlist_id"),
                     )
                 },
             )

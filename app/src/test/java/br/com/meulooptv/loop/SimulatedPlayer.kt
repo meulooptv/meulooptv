@@ -27,6 +27,12 @@ class SimulatedPlayer(
     var available = true
     var reportVideoId = true
     var title: String? = null
+    /** Títulos por vídeo: ao carregar outro vídeo, o título passa a ser o dele. */
+    var titles: Map<String, String> = emptyMap()
+    /** Como o YouTube oficial: o vídeo antigo continua tocando por um tempo depois do pedido de troca. */
+    var loadSwitchDelayMs: Long = 0
+    private var pendingSwitchAt: Long? = null
+    private var pendingSwitch: LoopAction.Load? = null
 
     var seekCount = 0; private set
     var playCount = 0; private set
@@ -43,6 +49,13 @@ class SimulatedPlayer(
     private var bufferingUntil: Long? = null
 
     fun advanceTo(now: Long) {
+        val sw = pendingSwitchAt
+        if (sw != null && sw <= now) {
+            pendingSwitchAt = null
+            advanceTo(sw)
+            pendingSwitch?.let { switchTo(it, sw) }
+            pendingSwitch = null
+        }
         var t = lastAdvance
         val seekAt = pendingSeekAt
         if (seekAt != null && seekAt <= now) {
@@ -125,14 +138,24 @@ class SimulatedPlayer(
             is LoopAction.Load -> {
                 loadCount++
                 lastLoadedVideoId = action.videoId
-                videoId = action.videoId
-                positionMs = action.startMs
-                pendingSeekAt = null
-                if (!errorSurvivesLoad) error = null
-                status = PlayerStatus.BUFFERING
-                bufferingUntil = now + loadBufferingMs
+                if (loadSwitchDelayMs > 0) {
+                    pendingSwitch = action
+                    pendingSwitchAt = now + loadSwitchDelayMs
+                } else {
+                    switchTo(action, now)
+                }
             }
         }
+    }
+
+    private fun switchTo(action: LoopAction.Load, now: Long) {
+        videoId = action.videoId
+        titles[action.videoId]?.let { title = it }
+        positionMs = action.startMs
+        pendingSeekAt = null
+        if (!errorSurvivesLoad) error = null
+        status = PlayerStatus.BUFFERING
+        bufferingUntil = now + loadBufferingMs
     }
 }
 

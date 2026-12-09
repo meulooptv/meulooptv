@@ -9,7 +9,10 @@ let sb = null;
 let me = null;          // usuário (login anônimo)
 let family = null;      // { id, name, join_code, is_admin, my_name }
 let videos = [];
+let playlists = [];
 let tvs = [];
+let homeSig = { tvs: "", lists: "" };
+let familySig = "";
 let members = [];
 let pendingLink = null; // link recebido pelo "Compartilhar"
 let refreshTimer = null;
@@ -193,28 +196,34 @@ async function startSession() {
 }
 
 async function refreshAll() {
-  const [v, t, m] = await Promise.all([
+  const [v, t, m, p] = await Promise.all([
     sb.from("videos").select("*").order("favorite", { ascending: false }).order("position").order("created_at"),
     sb.from("tv_status").select("*").order("name"),
-    sb.from("members").select("user_id, display_name, kind, is_admin, last_seen, created_at").order("created_at"),
+    sb.from("members").select("user_id, display_name, kind, is_admin, created_at").order("created_at"),
+    sb.from("playlists").select("*").order("position").order("created_at"),
   ]);
-  if (v.error || t.error || m.error) {
-    const err = v.error || t.error || m.error;
+  if (v.error || t.error || m.error || p.error) {
+    const err = v.error || t.error || m.error || p.error;
     toast(friendlyError(err), true);
     return;
   }
   videos = v.data;
   tvs = t.data;
   members = m.data;
+  playlists = p.data;
   if (!members.some((x) => x.user_id === me.id)) {
     // Fui removido da família.
     family = null;
     renderJoin(null, "Este celular foi removido da família. Entre de novo com o código.");
     return;
   }
+  // Só redesenha o que mudou (evita a tela "piscando").
   const r = currentRoute();
   if (r.name === "home") renderHome();
-  if (r.name === "familia") renderFamily();
+  if (r.name === "familia") {
+    const sig = JSON.stringify(members);
+    if (sig !== familySig) renderFamily();
+  }
 }
 
 function subscribe() {
@@ -225,7 +234,7 @@ function subscribe() {
   sb.channel("familia")
     .on("postgres_changes", { event: "*", schema: "public", table: "videos" }, debounced)
     .on("postgres_changes", { event: "*", schema: "public", table: "tv_status" }, debounced)
-    .on("postgres_changes", { event: "*", schema: "public", table: "members" }, debounced)
+    .on("postgres_changes", { event: "*", schema: "public", table: "playlists" }, debounced)
     .subscribe();
 }
 
@@ -235,6 +244,10 @@ function currentRoute() {
   const h = location.hash || "#/";
   if (h.startsWith("#/editar/")) return { name: "editor", id: decodeURIComponent(h.slice(9)) };
   if (h.startsWith("#/novo")) return { name: "editor", id: null };
+  if (h.startsWith("#/sequencia/")) {
+    const id = decodeURIComponent(h.slice(12));
+    return { name: "sequencia", id: id === "nova" ? null : id };
+  }
   if (h.startsWith("#/familia")) return { name: "familia" };
   if (h.startsWith("#/tv")) return { name: "tv" };
   return { name: "home" };
@@ -245,7 +258,9 @@ function route() {
   stopEditorPlayer();
   const r = currentRoute();
   window.scrollTo(0, 0);
+  app.dataset.view = "";
   if (r.name === "editor") renderEditor(r.id);
+  else if (r.name === "sequencia") renderPlaylistEditor(r.id);
   else if (r.name === "familia") renderFamily();
   else if (r.name === "tv") renderPairTv();
   else renderHome();
@@ -308,27 +323,94 @@ function renderJoin(code, notice) {
 // ------------------------------------------------------------ tela principal
 
 function renderHome() {
+  if (app.dataset.view !== "home") {
+    app.dataset.view = "home";
+    homeSig = { tvs: "", lists: "" };
+    app.innerHTML = `
+      <div class="topbar">
+        <img src="icons/icon-192.png" alt="">
+        <div class="title"><h1>Meu Loop TV</h1><div class="muted">${esc(family.name)}</div></div>
+        <button class="icon" aria-label="Família e ajustes" onclick="location.hash='#/familia'">⚙︎</button>
+      </div>
+      <div id="tvs"></div>
+      <div class="row" style="margin:6px 0 4px">
+        <button class="primary grow" style="min-height:52px" id="addBtn">＋ Adicionar vídeo</button>
+        <button id="pasteBtn" style="min-height:52px">📋 Colar link</button>
+      </div>
+      <div id="lists"></div>`;
+    document.getElementById("addBtn").onclick = () => go("#/novo");
+    document.getElementById("pasteBtn").onclick = pasteAndAdd;
+  }
+  const tvHtml = renderTvs();
+  if (tvHtml !== homeSig.tvs) {
+    homeSig.tvs = tvHtml;
+    const box = document.getElementById("tvs");
+    box.innerHTML = tvHtml;
+    box.querySelectorAll("[data-cmd]").forEach((b) => { b.onclick = () => sendCommand(b.dataset.cmd, null, b.dataset.tv); });
+  }
+  const listHtml = renderLists();
+  if (listHtml !== homeSig.lists) {
+    homeSig.lists = listHtml;
+    const box = document.getElementById("lists");
+    box.innerHTML = listHtml;
+    box.querySelectorAll("[data-act]").forEach((b) => { b.onclick = () => videoAction(b.dataset.act, b.dataset.id); });
+    box.querySelectorAll("[data-pact]").forEach((b) => { b.onclick = () => playlistAction(b.dataset.pact, b.dataset.id); });
+    const np = document.getElementById("newSeq");
+    if (np) np.onclick = () => go("#/sequencia/nova");
+  }
+}
+
+function renderLists() {
   const visible = videos.filter((v) => v.visible);
   const hidden = videos.filter((v) => !v.visible);
-  app.innerHTML = `
-    <div class="topbar">
-      <img src="icons/icon-192.png" alt="">
-      <div class="title"><h1>Meu Loop TV</h1><div class="muted">${esc(family.name)}</div></div>
-      <button class="icon" aria-label="Família e ajustes" onclick="location.hash='#/familia'">⚙︎</button>
-    </div>
-    ${renderTvs()}
-    <div class="row" style="margin:6px 0 4px">
-      <button class="primary grow" style="min-height:52px" id="addBtn">＋ Adicionar vídeo</button>
-      <button id="pasteBtn" style="min-height:52px">📋 Colar link</button>
-    </div>
+  return `
+    <h2>Sequências (${playlists.length})</h2>
+    ${playlists.length ? playlists.map(renderPlaylist).join("") : `<div class="card small muted">Uma sequência toca vários vídeos, um depois do outro, e recomeça sem parar.</div>`}
+    <button class="big" id="newSeq" style="margin-bottom:6px">🔁 Nova sequência</button>
     <h2>Aparecem na TV (${visible.length})</h2>
     ${visible.length ? visible.map(renderVideo).join("") : `<div class="card muted">Nenhum vídeo ainda. Toque em “Adicionar vídeo”.</div>`}
-    ${hidden.length ? `<h2>Escondidos (${hidden.length})</h2><p class="small muted">Não aparecem para ele na TV, mas ficam guardados.</p>${hidden.map(renderVideo).join("")}` : ""}
-  `;
-  document.getElementById("addBtn").onclick = () => go("#/novo");
-  document.getElementById("pasteBtn").onclick = pasteAndAdd;
-  app.querySelectorAll("[data-act]").forEach((b) => { b.onclick = () => videoAction(b.dataset.act, b.dataset.id); });
-  app.querySelectorAll("[data-cmd]").forEach((b) => { b.onclick = () => sendCommand(b.dataset.cmd, null, b.dataset.tv); });
+    ${hidden.length ? `<h2>Escondidos (${hidden.length})</h2><p class="small muted">Não aparecem para ele na TV, mas ficam guardados.</p>${hidden.map(renderVideo).join("")}` : ""}`;
+}
+
+function playlistVideos(pl) {
+  return (pl.video_ids || []).map((id) => videos.find((v) => v.id === id)).filter(Boolean);
+}
+
+function renderPlaylist(pl) {
+  const items = playlistVideos(pl);
+  const playable = items.filter((v) => v.visible);
+  const names = items.map((v) => esc(v.title || "vídeo") + (v.visible ? "" : " (escondido)")).join(" → ");
+  return `<div class="card video ${pl.visible ? "" : "hidden-for-kid"}">
+    <img class="thumb" loading="lazy" src="${items[0] ? thumb(items[0].youtube_id) : "icons/icon-192.png"}" alt="">
+    <div>
+      <div class="name">🔁 ${esc(pl.title || "Sequência")}</div>
+      <div class="meta">${playable.length} vídeo${playable.length === 1 ? "" : "s"} em loop</div>
+      <div class="meta">${names || "vazia"}</div>
+    </div>
+    <div class="actions">
+      <button class="primary" data-pact="play" data-id="${pl.id}">▶ Tocar na TV</button>
+      <button data-pact="edit" data-id="${pl.id}" aria-label="Editar">✎</button>
+      <button data-pact="toggle" data-id="${pl.id}" aria-label="${pl.visible ? "Esconder da TV" : "Mostrar na TV"}">${pl.visible ? "🙈" : "👁"}</button>
+      <span></span>
+    </div>
+  </div>`;
+}
+
+async function playlistAction(act, id) {
+  const pl = playlists.find((x) => x.id === id);
+  if (!pl) return;
+  if (act === "play") {
+    if (!playlistVideos(pl).some((v) => v.visible)) return toast("Essa sequência não tem vídeos visíveis.", true);
+    return sendCommand("PLAY_PLAYLIST", null, null, id);
+  }
+  if (act === "edit") return go(`#/sequencia/${encodeURIComponent(id)}`);
+  if (act === "toggle") {
+    pl.visible = !pl.visible;
+    renderHome();
+    const { error } = await sb.from("playlists").update({ visible: pl.visible }).eq("id", id);
+    if (error) toast(friendlyError(error), true);
+    else toast(pl.visible ? "A sequência aparece na TV." : "Sequência escondida da TV.");
+  }
 }
 
 function renderTvs() {
@@ -386,13 +468,15 @@ async function videoAction(act, id) {
   else if (act === "toggle") toast(patch.visible ? "Agora aparece na TV." : "Escondido da TV.");
 }
 
-async function sendCommand(command, videoId = null, tvId = null) {
+async function sendCommand(command, videoId = null, tvId = null, playlistId = null) {
   if (!tvs.length) {
     toast("Conecte a TV primeiro.", true);
     return go("#/tv");
   }
   const target = tvId || (tvs.length === 1 ? tvs[0].tv_id : null);
-  const { error } = await sb.from("tv_commands").insert({ command, video_id: videoId, tv_id: target });
+  const row = { command, video_id: videoId, tv_id: target };
+  if (playlistId) row.playlist_id = playlistId;
+  const { error } = await sb.from("tv_commands").insert(row);
   if (error) return toast(friendlyError(error), true);
   const tv = tvs.find((t) => t.tv_id === target);
   const offline = tv && !tvOnline(tv);
@@ -719,6 +803,103 @@ async function remove(v) {
   go("#/");
 }
 
+// ------------------------------------------------------------ sequências
+
+let pe = null; // estado do editor de sequência
+
+function renderPlaylistEditor(id) {
+  const existing = id ? playlists.find((x) => x.id === id) : null;
+  if (id && !existing) { toast("Sequência não encontrada.", true); return go("#/"); }
+  if (!pe || pe.key !== (id || "nova")) {
+    pe = {
+      key: id || "nova",
+      id: existing ? existing.id : null,
+      title: existing ? existing.title : "",
+      ids: existing ? [...existing.video_ids].filter((v) => videos.some((x) => x.id === v)) : [],
+      visible: existing ? existing.visible : true,
+    };
+  }
+  app.dataset.view = "sequencia";
+  const chosen = pe.ids.map((vid, i) => {
+    const v = videos.find((x) => x.id === vid);
+    return `<div class="member">
+      <b style="width:22px">${i + 1}</b>
+      <img class="thumb" style="width:72px" src="${thumb(v.youtube_id)}" alt="">
+      <div class="grow small">${esc(v.title || "vídeo")}<div class="muted">${esc(segmentLabel(v))}${v.visible ? "" : " · escondido (não toca)"}</div></div>
+      <button class="icon" data-up="${i}" aria-label="Subir" ${i === 0 ? "disabled" : ""}>↑</button>
+      <button class="icon" data-down="${i}" aria-label="Descer" ${i === pe.ids.length - 1 ? "disabled" : ""}>↓</button>
+      <button class="icon" data-del="${i}" aria-label="Tirar">✕</button>
+    </div>`;
+  }).join("");
+  const options = videos.map((v) => `<div class="member">
+      <img class="thumb" style="width:72px" src="${thumb(v.youtube_id)}" alt="">
+      <div class="grow small">${esc(v.title || "vídeo")}<div class="muted">${esc(segmentLabel(v))}</div></div>
+      <button data-add="${v.id}">＋ Pôr</button>
+    </div>`).join("");
+
+  app.innerHTML = `
+    <div class="topbar">
+      <button class="ghost" onclick="location.hash='#/'">‹ Voltar</button>
+      <div class="title"><h1 style="font-size:20px">${existing ? "Editar sequência" : "Nova sequência"}</h1></div>
+    </div>
+    <div class="card">
+      <label for="ptitle">Nome</label>
+      <input id="ptitle" maxlength="60" placeholder="ex.: Trem e bombeiro" value="${esc(pe.title)}">
+      <label class="check"><input type="checkbox" id="pvisible" ${pe.visible ? "checked" : ""}> Aparece para ele na TV</label>
+    </div>
+    <div class="card">
+      <h2 style="margin-top:0">Ordem (${pe.ids.length})</h2>
+      ${chosen || `<p class="small muted">Toque em “＋ Pôr” nos vídeos abaixo, na ordem em que devem tocar. Depois do último, volta para o primeiro.</p>`}
+    </div>
+    <div class="card">
+      <h2 style="margin-top:0">Vídeos salvos</h2>
+      ${options || `<p class="small muted">Cadastre vídeos primeiro.</p>`}
+    </div>
+    <div class="stack">
+      <button class="primary big" id="psaveplay">💾 Salvar e tocar na TV</button>
+      <button class="big" id="psave">Salvar</button>
+      ${existing ? `<button class="danger big" id="pdelete">Excluir esta sequência</button>` : ""}
+    </div>`;
+
+  const keepTitle = () => { pe.title = document.getElementById("ptitle").value; pe.visible = document.getElementById("pvisible").checked; };
+  const redraw = () => { keepTitle(); const y = window.scrollY; renderPlaylistEditor(id); window.scrollTo(0, y); };
+  app.querySelectorAll("[data-add]").forEach((b) => { b.onclick = () => { pe.ids.push(b.dataset.add); redraw(); toast("Colocado na sequência."); }; });
+  app.querySelectorAll("[data-del]").forEach((b) => { b.onclick = () => { pe.ids.splice(+b.dataset.del, 1); redraw(); }; });
+  app.querySelectorAll("[data-up]").forEach((b) => { b.onclick = () => { const i = +b.dataset.up; [pe.ids[i - 1], pe.ids[i]] = [pe.ids[i], pe.ids[i - 1]]; redraw(); }; });
+  app.querySelectorAll("[data-down]").forEach((b) => { b.onclick = () => { const i = +b.dataset.down; [pe.ids[i + 1], pe.ids[i]] = [pe.ids[i], pe.ids[i + 1]]; redraw(); }; });
+  document.getElementById("psave").onclick = () => { keepTitle(); savePlaylist(false); };
+  document.getElementById("psaveplay").onclick = () => { keepTitle(); savePlaylist(true); };
+  if (existing) document.getElementById("pdelete").onclick = async () => {
+    if (!confirm(`Excluir a sequência “${existing.title || "sem nome"}”? Os vídeos continuam salvos.`)) return;
+    const { error } = await sb.from("playlists").delete().eq("id", existing.id);
+    if (error) return toast(friendlyError(error), true);
+    pe = null;
+    toast("Sequência excluída.");
+    await refreshAll();
+    go("#/");
+  };
+}
+
+async function savePlaylist(andPlay) {
+  if (!pe.ids.length) return toast("Coloque pelo menos um vídeo.", true);
+  const row = { title: pe.title.trim().slice(0, 60) || "Sequência", video_ids: pe.ids, visible: pe.visible };
+  let id = pe.id;
+  if (id) {
+    const { error } = await sb.from("playlists").update(row).eq("id", id);
+    if (error) return toast(friendlyError(error), true);
+  } else {
+    row.position = playlists.length;
+    const { data, error } = await sb.from("playlists").insert(row).select("id").single();
+    if (error) return toast(friendlyError(error), true);
+    id = data.id;
+  }
+  pe = null;
+  toast("Sequência salva!");
+  await refreshAll();
+  if (andPlay) await sendCommand("PLAY_PLAYLIST", null, null, id);
+  go("#/");
+}
+
 // ------------------------------------------------------------ conectar TV
 
 function renderPairTv() {
@@ -755,6 +936,8 @@ function inviteLink() {
 }
 
 function renderFamily() {
+  app.dataset.view = "familia";
+  familySig = JSON.stringify(members);
   const isIos = /iPhone|iPad|iPod/i.test(navigator.userAgent);
   const standalone = window.matchMedia("(display-mode: standalone)").matches || navigator.standalone;
   app.innerHTML = `

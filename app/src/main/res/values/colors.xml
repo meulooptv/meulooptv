@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="navy_950">#FF060B16</color>
+    <color name="navy_900">#FF0B1426</color>
+    <color name="navy_800">#FF13213D</color>
+    <color name="navy_700">#FF1C2E52</color>
+    <color name="accent">#FF3D8BFF</color>
+    <color name="accent_focus">#FF5FA0FF</color>
+    <color name="focus_ring">#FFFFFFFF</color>
+    <color name="text_primary">#FFF2F5FA</color>
+    <color name="text_secondary">#FFB4C0D6</color>
+    <color name="ok">#FF3BD17A</color>
+    <color name="warn">#FFFFC24D</color>
+    <color name="fail">#FFFF6B6B</color>
+    <color name="black">#FF000000</color>
+</resources>

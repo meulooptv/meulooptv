@@ -1,0 +1,36 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Meu Loop TV</string>
+    <string name="poc_subtitle">Ajustes avançados e testes</string>
+    <string name="label_link">Link do YouTube</string>
+    <string name="hint_link">https://www.youtube.com/watch?v=…</string>
+    <string name="label_start">Tempo inicial</string>
+    <string name="label_end">Tempo final</string>
+    <string name="hint_time">ex.: 2:35</string>
+    <string name="hint_end">vazio = até o fim</string>
+    <string name="label_repeat">Quantidade de repetições</string>
+    <string name="btn_start_loop">Iniciar loop</string>
+    <string name="btn_stop_loop">Parar loop</string>
+    <string name="btn_diagnostics">Diagnóstico</string>
+    <string name="poc_help">Use as setas do controle para navegar e OK para escolher. No player, OK pausa/continua e as setas mostram os controles do loop.</string>
+
+    <string name="btn_pause">Pausar</string>
+    <string name="btn_resume">Continuar</string>
+    <string name="btn_restart">Reiniciar trecho</string>
+    <string name="btn_loop_on">Loop: ligado</string>
+    <string name="btn_loop_off">Loop: desligado</string>
+    <string name="btn_edit">Alterar trecho</string>
+    <string name="btn_back_library">Voltar</string>
+
+    <string name="diag_title">Diagnóstico do aparelho</string>
+    <string name="btn_refresh">Atualizar</string>
+    <string name="btn_notification_access">Liberar acesso a notificações</string>
+    <string name="btn_active_test">Teste ativo do YouTube oficial</string>
+    <string name="btn_embedded_test">Teste do player incorporado</string>
+    <string name="btn_back">Voltar</string>
+
+    <string name="notif_channel">Motor de loop</string>
+    <string name="notif_title">Meu Loop TV</string>
+    <string name="btn_settings">Ajustes</string>
+    <string name="pair_title">Conectar esta TV à família</string>
+</resources>

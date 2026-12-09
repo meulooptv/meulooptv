@@ -1,0 +1,103 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<!-- O YouTube exige identificação do cliente pelo Referer: não suprimir. -->
+<meta name="referrer" content="strict-origin-when-cross-origin">
+<style>
+  html, body { margin: 0; padding: 0; width: 100%; height: 100%; background: #000; overflow: hidden; }
+  #player { position: absolute; top: 0; left: 0; width: 100%; height: 100%; }
+</style>
+</head>
+<body>
+<div id="player"></div>
+<script>
+  // Substituído pelo aplicativo (JSON): videoId, startSeconds, origin.
+  var CFG = __MEU_LOOP_CONFIG__;
+  var player = null;
+  var ready = false;
+  var apiLoaded = false;
+  var lastError = null;
+  var autoplayBlocked = false;
+
+  function notify(type, data) {
+    try {
+      if (window.AndroidBridge) AndroidBridge.onEvent(type, data == null ? "" : String(data));
+    } catch (e) {}
+  }
+
+  // Chamada pela própria IFrame Player API quando o script termina de carregar.
+  function onYouTubeIframeAPIReady() {
+    apiLoaded = true;
+    player = new YT.Player('player', {
+      width: '100%',
+      height: '100%',
+      videoId: CFG.videoId,
+      playerVars: {
+        autoplay: 1,
+        controls: 1,
+        rel: 0,
+        playsinline: 1,
+        iv_load_policy: 3,
+        enablejsapi: 1,
+        start: CFG.startSeconds,
+        origin: CFG.origin,
+        widget_referrer: CFG.origin
+      },
+      events: {
+        onReady: function (e) {
+          ready = true;
+          notify('ready', player.getDuration());
+          try { e.target.playVideo(); } catch (x) {}
+        },
+        onStateChange: function (e) {
+          if (e.data === 1) { lastError = null; autoplayBlocked = false; }
+          notify('state', e.data);
+        },
+        onError: function (e) {
+          lastError = e.data;
+          notify('error', e.data);
+        },
+        onAutoplayBlocked: function () {
+          autoplayBlocked = true;
+          notify('autoplayBlocked', '');
+        }
+      }
+    });
+  }
+
+  function currentVideoId() {
+    try {
+      var m = /[?&]v=([A-Za-z0-9_-]{11})/.exec(player.getVideoUrl());
+      return m ? m[1] : null;
+    } catch (e) { return null; }
+  }
+
+  // Ponte usada pelo motor de loop (via evaluateJavascript).
+  window.loopBridge = {
+    snapshot: function () {
+      if (!player || !ready) return { ready: false, api: apiLoaded, err: lastError };
+      return {
+        ready: true,
+        t: player.getCurrentTime(),
+        d: player.getDuration(),
+        s: player.getPlayerState(),
+        id: currentVideoId(),
+        err: lastError,
+        ab: autoplayBlocked
+      };
+    },
+    seek: function (sec) { if (player && ready) player.seekTo(sec, true); },
+    play: function () { if (player && ready) { autoplayBlocked = false; player.playVideo(); } },
+    pause: function () { if (player && ready) player.pauseVideo(); },
+    load: function (id, startSec) {
+      lastError = null;
+      autoplayBlocked = false;
+      if (player && ready) player.loadVideoById({ videoId: id, startSeconds: startSec });
+    }
+  };
+</script>
+<script src="https://www.youtube.com/iframe_api" onerror="notify('apiLoadError', '')"></script>
+</body>
+</html>

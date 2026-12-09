@@ -35,6 +35,16 @@ object ThumbnailLoader {
         }
     }
 
+    /** As miniaturas "hq" vêm em 4:3 com faixas pretas; recorta o miolo 16:9. */
+    private fun cropLetterbox(bmp: Bitmap): Bitmap {
+        val w = bmp.width
+        val h = bmp.height
+        if (w * 3 != h * 4) return bmp
+        val target = w * 9 / 16
+        val top = (h - target) / 2
+        return Bitmap.createBitmap(bmp, 0, top, w, target)
+    }
+
     private fun download(url: String): Bitmap? = try {
         val conn = URL(url).openConnection() as HttpURLConnection
         conn.connectTimeout = 8_000
@@ -44,7 +54,7 @@ object ThumbnailLoader {
                 null
             } else {
                 val opts = BitmapFactory.Options().apply { inPreferredConfig = Bitmap.Config.RGB_565 }
-                conn.inputStream.use { BitmapFactory.decodeStream(it, null, opts) }
+                conn.inputStream.use { BitmapFactory.decodeStream(it, null, opts) }?.let { cropLetterbox(it) }
             }
         } finally {
             conn.disconnect()

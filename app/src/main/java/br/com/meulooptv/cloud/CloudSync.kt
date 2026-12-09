@@ -94,7 +94,13 @@ object CloudSync {
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
-                val msg = (e as? SupabaseRest.HttpException)?.friendly ?: "Sem conexão com a nuvem."
+                val http = e as? SupabaseRest.HttpException
+                if (http != null && (http.body.contains("SESSAO_INVALIDA") || http.body.contains("23503"))) {
+                    // O usuário desta TV foi apagado na nuvem: começa uma sessão nova.
+                    AppLog.w("Sessão da TV não existe mais na nuvem; criando outra.")
+                    rest?.forgetSession()
+                }
+                val msg = http?.friendly ?: "Sem conexão com a nuvem."
                 AppLog.w("Nuvem: $msg", e)
                 _ui.value = _ui.value.copy(
                     phase = if (_ui.value.phase == Phase.PAIRED) Phase.PAIRED else Phase.OFFLINE,
@@ -113,6 +119,15 @@ object CloudSync {
         val now = SystemClock.elapsedRealtime()
 
         if (!poll.paired) {
+            // Fora da família: não mostra mais a lista antiga.
+            if (_library.value.isNotEmpty()) {
+                _library.value = emptyList()
+                saveCache(emptyList())
+            }
+            if (_ui.value.phase != Phase.NEEDS_PAIRING) {
+                _ui.value = Ui(Phase.NEEDS_PAIRING)
+                pairingRequestedAt = 0L
+            }
             val current = _ui.value
             if (current.pairingCode == null || now - pairingRequestedAt > PAIRING_RENEW_MS) {
                 val code = PollResult.parseText(r.rpc("tv_request_pairing"))

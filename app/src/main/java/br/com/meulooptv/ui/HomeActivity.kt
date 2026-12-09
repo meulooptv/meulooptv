@@ -105,6 +105,7 @@ class HomeActivity : ComponentActivity() {
                 CloudSync.Phase.DISABLED ->
                     "A nuvem não está configurada neste aparelho.\nUse “Ajustes” para tocar um link manualmente."
                 CloudSync.Phase.CONNECTING, CloudSync.Phase.OFFLINE -> "Conectando à lista da família…"
+                CloudSync.Phase.NEEDS_PAIRING -> "Gerando o código para conectar esta TV…"
                 else -> "A lista está vazia.\nAdicione vídeos pelo celular, no app Meu Loop TV."
             }
             return

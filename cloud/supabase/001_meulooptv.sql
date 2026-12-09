@@ -334,6 +334,9 @@ begin
   if auth.uid() is null then
     raise exception 'Sessão inválida.';
   end if;
+  if not exists (select 1 from auth.users where id = auth.uid()) then
+    raise exception 'SESSAO_INVALIDA';   -- usuário apagado: a TV cria uma sessão nova
+  end if;
   delete from public.tv_pairing where tv_id = auth.uid() or expires_at < now();
   loop
     v_code := lpad((floor(random() * 1000000))::int::text, 6, '0');

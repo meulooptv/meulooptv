@@ -10,5 +10,6 @@
   "splashBackground": "splash.png",
   "bgColor": "#060b16",
   "resolution": "1920x1080",
-  "disableBackHistoryAPI": true
+  "disableBackHistoryAPI": true,
+  "requiredACG": []
 }

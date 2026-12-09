@@ -10,6 +10,7 @@ let me = null;          // usuário (login anônimo)
 let family = null;      // { id, name, join_code, is_admin, my_name }
 let videos = [];
 let playlists = [];
+let pe = null; // rascunho do editor de sequência
 let tvs = [];
 let homeSig = { tvs: "", lists: "" };
 let familySig = "";
@@ -259,6 +260,7 @@ function route() {
   const r = currentRoute();
   window.scrollTo(0, 0);
   app.dataset.view = "";
+  if (r.name !== "sequencia") pe = null; // saiu do editor sem salvar: descarta o rascunho
   if (r.name === "editor") renderEditor(r.id);
   else if (r.name === "sequencia") renderPlaylistEditor(r.id);
   else if (r.name === "familia") renderFamily();
@@ -805,7 +807,6 @@ async function remove(v) {
 
 // ------------------------------------------------------------ sequências
 
-let pe = null; // estado do editor de sequência
 
 function renderPlaylistEditor(id) {
   const existing = id ? playlists.find((x) => x.id === id) : null;

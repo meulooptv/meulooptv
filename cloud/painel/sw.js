@@ -1,5 +1,5 @@
 // Service worker: permite instalar o app e abrir sem internet (mostra a última versão).
-const CACHE = "meulooptv-v3";
+const CACHE = "meulooptv-v4";
 const ASSETS = [
   "./", "./index.html", "./app.js", "./styles.css", "./config.js", "./manifest.webmanifest",
   "./icons/icon-192.png", "./icons/icon-512.png", "./icons/apple-touch-icon.png",

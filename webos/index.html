@@ -1,0 +1,34 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<title>Meu Loop TV</title>
+<style>
+  html, body { margin: 0; height: 100%; background: #060b16; color: #fff; font-family: Arial, sans-serif; }
+  #msg { position: absolute; top: 50%; left: 0; right: 0; margin-top: -40px; text-align: center; font-size: 40px; }
+</style>
+</head>
+<body>
+<div id="msg">Abrindo o Meu Loop TV…</div>
+<script>
+  // Lançador: a versão TV fica no mesmo site do app do celular, então atualiza sozinha.
+  // Antes de abrir, confere se há internet (senão o app ficaria numa página de erro).
+  var URL_TV = "https://meulooptv.github.io/meulooptv/tv/?app=webos";
+  var tries = 0;
+  function abrir() {
+    tries++;
+    var img = new Image();
+    var feito = false;
+    var t = setTimeout(function () { if (!feito) { feito = true; falhou(); } }, 8000);
+    img.onload = function () { if (feito) return; feito = true; clearTimeout(t); location.replace(URL_TV); };
+    img.onerror = function () { if (feito) return; feito = true; clearTimeout(t); falhou(); };
+    img.src = "https://meulooptv.github.io/meulooptv/icons/icon-192.png?t=" + Date.now();
+  }
+  function falhou() {
+    document.getElementById("msg").innerHTML = "Sem conexão com a internet.<br>Tentando de novo…";
+    setTimeout(abrir, tries < 6 ? 5000 : 15000);
+  }
+  abrir();
+</script>
+</body>
+</html>

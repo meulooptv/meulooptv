@@ -1,0 +1,44 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=1920, initial-scale=1">
+<meta name="referrer" content="strict-origin-when-cross-origin">
+<title>Meu Loop TV</title>
+<link rel="stylesheet" href="tv.css?v=1">
+</head>
+<body>
+  <div id="home" class="screen">
+    <div class="top">
+      <img src="../icons/icon-192.png" alt="">
+      <div class="brand">Meu Loop TV</div>
+      <div id="status" class="status">Conectando…</div>
+    </div>
+    <div id="pair" class="pair hidden">
+      <div class="pair-title">Conectar esta TV à família</div>
+      <div id="pairCode" class="pair-code">— — —</div>
+      <div class="pair-steps">
+        1. No celular, abra o app Meu Loop TV<br>
+        2. Toque em “Conectar a TV” (ou ⚙︎ → Conectar outra TV)<br>
+        3. Digite o código acima
+      </div>
+    </div>
+    <div id="empty" class="empty hidden"></div>
+    <div id="grid" class="grid"></div>
+  </div>
+
+  <div id="playerScreen" class="screen hidden">
+    <div id="player"></div>
+    <div id="shield"></div>
+    <div id="bar" class="bar hidden">
+      <div id="barTitle" class="bar-title"></div>
+      <div id="barInfo" class="bar-info"></div>
+      <div class="bar-keys">OK: pausar/continuar · ◀ ▶: vídeo anterior/próximo · Voltar: lista</div>
+    </div>
+  </div>
+
+  <script src="../config.js?v=1"></script>
+  <script src="tv.js?v=1"></script>
+  <script src="https://www.youtube.com/iframe_api"></script>
+</body>
+</html>
